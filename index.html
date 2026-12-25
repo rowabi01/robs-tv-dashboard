@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robs TV Dashboard (Cast Receiver)</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { height:100%; width:100%; overflow:hidden; }
+  body {
+    background: #0b1020;
+    background: radial-gradient(ellipse at 30% 20%, #15284d 0%, #0b1020 55%, #05070f 100%);
+    color:#eef3ff;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    display:-webkit-box; display:flex;
+    -webkit-box-pack:center; justify-content:center;
+    -webkit-box-align:center; align-items:center;
+    height:100%;
+  }
+  .wrap { text-align:center; width:100%; padding:4vmin; }
+  .clock {
+    font-size:22vmin; line-height:1; font-weight:200; letter-spacing:-0.02em;
+    text-shadow:0 2px 40px rgba(80,140,255,0.35);
+  }
+  .clock .sec { font-size:9vmin; vertical-align:top; opacity:0.55; margin-left:0.5vmin; }
+  .date { font-size:5.5vmin; font-weight:300; margin-top:2vmin; opacity:0.92; }
+  .wx {
+    margin-top:5vmin; font-size:4.5vmin; font-weight:300; opacity:0.95;
+    display:-webkit-box; display:flex; -webkit-box-pack:center; justify-content:center;
+    -webkit-box-align:center; align-items:center;
+  }
+  .wx .icon { font-size:7vmin; margin-right:2vmin; }
+  .wx .temp { font-weight:400; }
+  .wx .desc { opacity:0.8; margin-left:1.5vmin; }
+  .loc { margin-top:2vmin; font-size:3vmin; letter-spacing:0.25em; text-transform:uppercase; opacity:0.5; }
+  .foot { position:absolute; bottom:3vmin; width:100%; left:0; text-align:center; font-size:2.2vmin; opacity:0.3; letter-spacing:0.2em; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="clock" id="clock">--:--<span class="sec" id="sec">00</span></div>
+    <div class="date" id="date">&nbsp;</div>
+    <div class="wx" id="wx">
+      <span class="icon" id="wxicon">&#9729;</span>
+      <span class="temp" id="wxtemp">--&deg;</span>
+      <span class="desc" id="wxdesc">loading weather&hellip;</span>
+    </div>
+    <div class="loc" id="loc">DETROIT, MI</div>
+  </div>
+  <div class="foot">Robs TV &middot; custom cast receiver</div>
+
+<!-- Cast Receiver SDK v2 (compatible with 1st-gen Chromecast). Keeps the
+     receiver session alive so the page stays on screen after launch. -->
+<script src="https://www.gstatic.com/cast/sdk/libs/receiver/2.0.0/cast_receiver.js"></script>
+<script>
+(function(){
+  // ---- keep the cast receiver session alive ----
+  function startReceiver(){
+    try{
+      if (window.cast && cast.receiver && cast.receiver.CastReceiverManager){
+        var mgr = cast.receiver.CastReceiverManager.getInstance();
+        window.__castMgr = mgr;
+        mgr.start({ statusText: "Dashboard" });
+      }
+    }catch(e){ /* if SDK missing, page still renders as a plain page */ }
+  }
+  if (document.readyState === "complete") startReceiver();
+  else window.addEventListener("load", startReceiver);
+
+  // ---- clock + date ----
+  var DAYS=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  var MON=["January","February","March","April","May","June","July","August","September","October","November","December"];
+  function pad(n){ return (n<10?"0":"")+n; }
+  function tick(){
+    var d=new Date();
+    var h=d.getHours(), m=d.getMinutes(), s=d.getSeconds();
+    var ap=h>=12?"PM":"AM"; var hh=h%12; if(hh===0)hh=12;
+    document.getElementById("clock").innerHTML = hh+":"+pad(m)+'<span class="sec">'+pad(s)+" "+ap+"</span>";
+    document.getElementById("date").innerHTML = DAYS[d.getDay()]+", "+MON[d.getMonth()]+" "+d.getDate();
+  }
+  setInterval(tick,1000); tick();
+
+  // ---- weather (client-side, Open-Meteo over HTTPS) ----
+  var LAT=42.3318, LON=-83.0465;
+  var WX={0:["\u2600\uFE0F","Clear"],1:["\uD83C\uDF24\uFE0F","Mostly clear"],2:["\u26C5","Partly cloudy"],
+    3:["\u2601\uFE0F","Overcast"],45:["\uD83C\uDF2B\uFE0F","Fog"],48:["\uD83C\uDF2B\uFE0F","Rime fog"],
+    51:["\uD83C\uDF26\uFE0F","Light drizzle"],53:["\uD83C\uDF26\uFE0F","Drizzle"],55:["\uD83C\uDF26\uFE0F","Heavy drizzle"],
+    61:["\uD83C\uDF27\uFE0F","Light rain"],63:["\uD83C\uDF27\uFE0F","Rain"],65:["\uD83C\uDF27\uFE0F","Heavy rain"],
+    66:["\uD83C\uDF27\uFE0F","Freezing rain"],67:["\uD83C\uDF27\uFE0F","Freezing rain"],
+    71:["\u2744\uFE0F","Light snow"],73:["\u2744\uFE0F","Snow"],75:["\u2744\uFE0F","Heavy snow"],77:["\u2744\uFE0F","Snow grains"],
+    80:["\uD83C\uDF26\uFE0F","Showers"],81:["\uD83C\uDF26\uFE0F","Showers"],82:["\u26C8\uFE0F","Violent showers"],
+    85:["\u2744\uFE0F","Snow showers"],86:["\u2744\uFE0F","Snow showers"],
+    95:["\u26C8\uFE0F","Thunderstorm"],96:["\u26C8\uFE0F","Thunderstorm"],99:["\u26C8\uFE0F","Thunderstorm"]};
+  function loadWx(){
+    try{
+      var url="https://api.open-meteo.com/v1/forecast?latitude="+LAT+"&longitude="+LON+
+              "&current=temperature_2m,weather_code&temperature_unit=fahrenheit&_="+Date.now();
+      var x=new XMLHttpRequest();
+      x.open("GET",url,true);
+      x.onreadystatechange=function(){
+        if(x.readyState===4 && x.status===200){
+          try{
+            var j=JSON.parse(x.responseText); var cur=j.current||{};
+            var c=(WX[cur.weather_code]||["\u2601\uFE0F",""]);
+            document.getElementById("wxicon").innerHTML=c[0];
+            document.getElementById("wxtemp").innerHTML=Math.round(cur.temperature_2m)+"\u00B0F";
+            document.getElementById("wxdesc").innerHTML=c[1];
+          }catch(e){ document.getElementById("wxdesc").innerHTML=""; }
+        }
+      };
+      x.send();
+    }catch(e){}
+  }
+  loadWx(); setInterval(loadWx, 600000);
+})();
+</script>
+</body>
+</html>
